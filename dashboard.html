@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GRIDPHANTOMDEV — BTC-Directional</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #000; --surface: #0a0a0a; --border: #1a1a1a;
+    --text: #e0e0e0; --text-dim: #666; --text-muted: #444;
+    --orange: #f97316; --amber: #fbbf24; --green: #22c55e; --green-light: #4ade80;
+    --red: #ef4444; --red-light: #f87171; --blue: #6366f1; --blue-light: #a5b4fc;
+    --font: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', monospace;
+  }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px; min-height: 100vh; overflow-x: hidden; }
+  .grid-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image: linear-gradient(rgba(249,115,22,0.015) 1px, transparent 1px),
+                      linear-gradient(90deg, rgba(249,115,22,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+  .container { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 16px 20px; }
+  .header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-name { font-size: 18px; font-weight: 800; color: var(--orange); letter-spacing: 2px; }
+  .brand-name span { color: var(--amber); }
+  .brand-sub { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; }
+  .price-box { text-align: right; }
+  .btc-price { font-size: 26px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; transition: color 0.2s; }
+  .btc-price.up { color: var(--green-light); }
+  .btc-price.down { color: var(--red-light); }
+  .btc-label { font-size: 10px; color: var(--text-dim); }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--green); transition: all 0.3s; margin-left: 16px; }
+  .pulse.active { background: var(--orange); box-shadow: 0 0 14px var(--orange); }
+  .header-right { display: flex; align-items: center; }
+  .mode-badge { font-size: 9px; padding: 3px 8px; border-radius: 4px; letter-spacing: 1px; margin-right: 14px; }
+  .mode-live { background: #0d3320; border: 1px solid var(--green); color: var(--green-light); }
+  .mode-demo { background: #332800; border: 1px solid var(--amber); color: var(--amber); }
+  .stats-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; transition: border-color 0.5s; }
+  .stat-card.flash { border-color: var(--orange); }
+  .stat-label { font-size: 9px; color: var(--text-muted); letter-spacing: 1.5px; margin-bottom: 4px; }
+  .stat-value { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .panel-title { font-size: 12px; font-weight: 700; color: var(--orange); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 12px; }
+  .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .pos-card { background: #111; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; transition: border-color 0.3s; }
+  .pos-card.near-exit { border-color: var(--amber); }
+  .badge { padding: 2px 10px; border-radius: 4px; font-size: 11px; font-weight: 700; display: inline-block; }
+  .badge-up { background: #0d3320; color: var(--green-light); }
+  .badge-down { background: #331111; color: var(--red-light); }
+  .badge-tp { background: #0d3320; border: 1px solid var(--green); color: var(--green-light); font-size: 10px; }
+  .badge-sl { background: #331111; border: 1px solid var(--red); color: var(--red-light); font-size: 10px; }
+  .badge-trail { background: #332800; border: 1px solid var(--amber); color: var(--amber); font-size: 10px; }
+  .badge-res { background: #1a1a2e; border: 1px solid var(--blue); color: var(--blue-light); font-size: 10px; }
+  .pos-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .pos-grid .label { font-size: 9px; }
+  .pos-grid .val { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pos-meta { font-size: 10px; color: var(--text-muted); display: flex; gap: 10px; margin-top: 6px; }
+  .time-warn { color: var(--red) !important; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .thresh-bar { position: relative; height: 26px; background: #0d0d0d; border-radius: 4px; margin: 6px 0; overflow: visible; }
+  .thresh-zone-sl { position: absolute; left: 0; height: 100%; background: rgba(239,68,68,0.08); border-radius: 4px 0 0 4px; }
+  .thresh-zone-tp { position: absolute; right: 0; height: 100%; background: rgba(34,197,94,0.05); border-radius: 0 4px 4px 0; }
+  .thresh-marker { position: absolute; top: 0; bottom: 0; width: 2px; }
+  .thresh-dot { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; transform: translate(-5px, -5px); z-index: 2; box-shadow: 0 0 10px rgba(249,115,22,0.7); transition: left 0.8s ease; }
+  .thresh-peak { position: absolute; top: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); transform: translateX(-3px); box-shadow: 0 0 6px var(--amber); }
+  .thresh-label { position: absolute; bottom: 1px; font-size: 7px; transform: translateX(-50%); }
+  .signal-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+  .signal-name { width: 90px; font-size: 11px; color: var(--text-dim); }
+  .signal-dir { width: 34px; font-size: 11px; text-align: center; }
+  .signal-bar-bg { flex: 1; height: 6px; background: #1a1a1a; border-radius: 2px; overflow: hidden; }
+  .signal-bar-fill { height: 100%; border-radius: 2px; transition: width 0.8s ease, background 0.5s; }
+  .signal-str { width: 34px; font-size: 11px; color: #888; text-align: right; font-variant-numeric: tabular-nums; }
+  .ee-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; }
+  .ee-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; transition: transform 0.3s; }
+  .ee-val.bump { transform: scale(1.2); }
+  .risk-row { display: flex; justify-content: space-between; border-bottom: 1px solid #111; padding: 5px 0; font-size: 11px; }
+  .risk-label { color: var(--text-muted); }
+  .risk-val { color: #ccc; font-variant-numeric: tabular-nums; }
+  .right-col { display: flex; flex-direction: column; gap: 14px; }
+  .feed { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-top: 14px; }
+  .feed-grid { display: grid; grid-template-columns: 70px 150px 1fr 90px 70px 60px; gap: 0; font-size: 11px; }
+  .feed-hdr { color: var(--text-muted); padding: 5px 6px; border-bottom: 1px solid var(--border); font-weight: 600; letter-spacing: 0.5px; }
+  .feed-cell { padding: 7px 6px; border-bottom: 1px solid #0d0d0d; font-variant-numeric: tabular-nums; }
+  .feed-cell.new { animation: fadeHighlight 2s ease; }
+  @keyframes fadeHighlight { 0%{background:rgba(249,115,22,0.15)} 100%{background:transparent} }
+  .pnl-pos { color: var(--green-light); font-weight: 700; }
+  .pnl-neg { color: var(--red-light); font-weight: 700; }
+  .toast-container { position: fixed; top: 16px; right: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  .toast { padding: 10px 16px; border-radius: 8px; font-size: 12px; font-family: var(--font); max-width: 380px; animation: slideIn 0.35s ease; }
+  .toast.exit { animation: slideOut 0.3s ease forwards; }
+  .toast-tp { background: #0d3320; border: 1px solid var(--green); color: var(--green-light); }
+  .toast-sl { background: #331111; border: 1px solid var(--red); color: var(--red-light); }
+  .toast-trail { background: #332800; border: 1px solid var(--amber); color: var(--amber); }
+  .toast-trade { background: #1a1a2e; border: 1px solid var(--blue); color: var(--blue-light); }
+  .toast-info { background: #111; border: 1px solid var(--border); color: var(--text-dim); }
+  @keyframes slideIn { from{transform:translateX(120%);opacity:0} to{transform:translateX(0);opacity:1} }
+  @keyframes slideOut { from{transform:translateX(0);opacity:1} to{transform:translateX(120%);opacity:0} }
+  .strat-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .strat-dir { padding: 4px 16px; border-radius: 6px; font-size: 15px; font-weight: 800; }
+  .strat-conf { font-size: 22px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+  .strat-drift { font-size: 11px; }
+  .strat-action { font-size: 11px; margin-left: auto; font-weight: 700; }
+  .empty { color: var(--text-muted); font-size: 11px; text-align: center; padding: 20px; }
+  .footer { text-align: center; padding: 16px 0 8px; font-size: 9px; color: #333; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<div class="grid-overlay"></div>
+<div class="container">
+  <div class="header">
+    <div class="brand">
+      <div>
+        <div class="brand-name">GRIDPHANTOM<span>DEV</span></div>
+        <div class="brand-sub">BTC-DIRECTIONAL v1.0 · EARLY EXIT</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="mode-badge" id="modeBadge"></div>
+      <div class="price-box">
+        <div class="btc-price" id="btcPrice">$87,342.15</div>
+        <div class="btc-label">CHAINLINK BTC/USD · tick <span id="tickCount">0</span></div>
+      </div>
+      <div class="pulse" id="pulse"></div>
+    </div>
+  </div>
+  <div class="stats-bar">
+    <div class="stat-card" id="cardCapital"><div class="stat-label">CAPITAL</div><div class="stat-value" id="sCapital" style="color:#fff">$487.32</div></div>
+    <div class="stat-card" id="cardPnl"><div class="stat-label">DAILY P&L</div><div class="stat-value" id="sDailyPnl" style="color:var(--green-light)">+$12.47</div></div>
+    <div class="stat-card"><div class="stat-label">WIN RATE</div><div class="stat-value" id="sWinRate" style="color:var(--amber)">55.3%</div></div>
+    <div class="stat-card"><div class="stat-label">TRADES</div><div class="stat-value" id="sTrades" style="color:var(--text)">26W / 21L</div></div>
+    <div class="stat-card"><div class="stat-label">NEXT ENTRY</div><div class="stat-value" id="sNextEntry" style="color:var(--orange)">—</div></div>
+    <div class="stat-card"><div class="stat-label">CYCLE</div><div class="stat-value" id="sCycle" style="color:#888">#47</div></div>
+  </div>
+  <div class="main-grid">
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Active Positions</div>
+        <div style="font-size:11px;color:var(--text-muted)" id="posCount">0 tracked</div>
+      </div>
+      <div id="positionsContainer"><div class="empty">Waiting for positions...</div></div>
+    </div>
+    <div class="right-col">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div class="panel-title" style="margin-bottom:0">Strategy Signals</div>
+          <div id="regimeBadge" style="padding:3px 10px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:1px;background:#1a1a1a;border:1px solid var(--border);color:var(--text-muted)">UNKNOWN</div>
+        </div>
+        <div class="strat-header">
+          <div class="strat-dir badge badge-up" id="stratDir">UP</div>
+          <div class="strat-conf" id="stratConf">0.78</div>
+          <div class="strat-drift" id="stratDrift" style="color:var(--green-light)">drift=+0.087%</div>
+          <div class="strat-action" id="stratAction" style="color:var(--green)">TRADE</div>
+        </div>
+        <div id="signalsContainer"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Early Exit Stats</div>
+        <div class="ee-grid">
+          <div><div class="stat-label">TP EXITS</div><div class="ee-val" id="eeTp" style="color:var(--green)">0</div></div>
+          <div><div class="stat-label">SL EXITS</div><div class="ee-val" id="eeSl" style="color:var(--red)">0</div></div>
+          <div><div class="stat-label">TRAIL</div><div class="ee-val" id="eeTrail" style="color:var(--amber)">0</div></div>
+          <div><div class="stat-label">EXIT P&L</div><div class="ee-val" id="eePnl" style="color:var(--green-light)">$0.00</div></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">Risk</div>
+        <div id="riskContainer"></div>
+      </div>
+    </div>
+  </div>
+  <div class="feed">
+    <div class="panel-title">Recent Activity</div>
+    <div class="feed-grid" id="feedContainer">
+      <div class="feed-hdr">TYPE</div><div class="feed-hdr">TRADE ID</div><div class="feed-hdr">PRICES</div>
+      <div class="feed-hdr">NET P&L</div><div class="feed-hdr">HELD</div><div class="feed-hdr">TIME</div>
+    </div>
+  </div>
+  <div class="footer">GRIDPHANTOMDEV · BTC-DIRECTIONAL · EARLY EXIT SYSTEM</div>
+</div>
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ─── Globals ────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fmt = (n,d=2) => n!=null ? Number(n).toFixed(d) : '—';
+const fmtUsd = n => n!=null ? '$'+Number(n).toFixed(2) : '—';
+const fmtPnl = n => n!=null ? (n>=0?'+':'')+`$${Number(n).toFixed(2)}` : '—';
+let demoMode = false;
+let tickCount = 0;
+let feedEvents = [];
+let lastPrice = 0;
+let liveBids = {};  // trade_id → {bid, entry, tp, sl, trail_active, trail_peak, trail_trigger, time_remaining}
+let lastOpenPos = [];  // Cache for lightweight bid-only rerenders
+let lastEEPos = {};
+const MAX_FEED = 15;
+
+// ─── WebSocket Connection ───────────────────────────────────
+let ws = null;
+let wsConnected = false;
+let wsRetries = 0;
+
+function connect() {
+  try {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+    ws.onopen = () => { wsConnected = true; wsRetries = 0; setMode('LIVE'); };
+    ws.onmessage = e => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.type === 'state') updateState(d);
+        else if (d.type === 'price_tick') updatePrice(d.price || d.chainlink || 0);
+        else if (d.type === 'position_bids') handlePositionBids(d);
+        else if (d.type === 'trade_notification') handleTradeNotif(d);
+        else if (d.type === 'early_exit_event') handleExitEvent(d);
+      } catch(err) {}
+    };
+    ws.onclose = () => { wsConnected = false; wsRetries++; if (wsRetries > 2) startDemo(); else setTimeout(connect, 3000); };
+    ws.onerror = () => ws.close();
+  } catch(e) { startDemo(); }
+}
+
+function setMode(mode) {
+  const b = $('modeBadge');
+  if (mode === 'LIVE') { b.textContent = 'LIVE'; b.className = 'mode-badge mode-live'; }
+  else { b.textContent = 'DEMO'; b.className = 'mode-badge mode-demo'; }
+}
+
+// ─── Live Mode Handlers ────────────────────────────────────
+function updatePrice(p) {
+  if (p <= 0) return;
+  tickCount++;
+  $('tickCount').textContent = tickCount;
+  const el = $('btcPrice');
+  const dir = p > lastPrice ? 'up' : p < lastPrice ? 'down' : '';
+  el.textContent = '$' + p.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  el.className = 'btc-price ' + dir;
+  setTimeout(() => el.className = 'btc-price', 400);
+  lastPrice = p;
+  const pulse = $('pulse');
+  pulse.classList.add('active');
+  setTimeout(() => pulse.classList.remove('active'), 300);
+}
+
+function updateState(d) {
+  const price = d.oracle?.price || 0;
+  if (price > 0) updatePrice(price);
+  $('sCapital').textContent = fmtUsd(d.risk?.capital);
+  const dp = d.risk?.daily_pnl || 0;
+  $('sDailyPnl').textContent = fmtPnl(dp);
+  $('sDailyPnl').style.color = dp >= 0 ? 'var(--green-light)' : 'var(--red-light)';
+  $('sWinRate').textContent = fmt(d.stats?.win_rate,1)+'%';
+  $('sTrades').textContent = (d.stats?.wins||0)+'W / '+(d.stats?.losses||0)+'L';
+  $('sCycle').textContent = '#'+(d.cycle||0);
+  updateStrategy(d.strategy, d.signals);
+
+  // Extract live bids from early exit position data
+  const eePos = d.early_exit?.positions || {};
+  for (const [tid, ee] of Object.entries(eePos)) {
+    if (ee.live_bid && ee.live_bid > 0) liveBids[tid] = ee.live_bid;
+  }
+  // Cache for lightweight rerenders
+  lastOpenPos = d.positions?.open || [];
+  lastEEPos = eePos;
+
+  updatePositions(lastOpenPos, lastEEPos);
+  updateEEStats(d.early_exit?.stats);
+  window._lastDrawdown = d.drawdown || null;
+  updateRisk(d.risk, d.config);
+  updateRegime(d.regime);
+}
+
+function handlePositionBids(d) {
+  // Fast update: just move dots and update bid values without full re-render
+  const positions = d.positions || {};
+  let changed = false;
+  for (const [tid, data] of Object.entries(positions)) {
+    liveBids[tid] = data.bid;
+    // Update cached EE data with latest trail info
+    if (lastEEPos[tid]) {
+      lastEEPos[tid].trail_active = data.trail_active;
+      lastEEPos[tid].trail_peak = data.trail_peak;
+      lastEEPos[tid].trail_trigger = data.trail_trigger;
+      lastEEPos[tid].time_remaining_secs = data.time_remaining;
+      lastEEPos[tid].live_bid = data.bid;
+    }
+    changed = true;
+  }
+  // Re-render positions with new bids (fast — just DOM updates)
+  if (changed && lastOpenPos.length > 0) {
+    updatePositions(lastOpenPos, lastEEPos);
+  }
+}
+
+function updateStrategy(s, sigs) {
+  if (!s) return;
+  const dir = s.direction || 'hold';
+  const dEl = $('stratDir');
+  if (dir==='up') { dEl.textContent='UP'; dEl.className='strat-dir badge badge-up'; }
+  else if (dir==='down') { dEl.textContent='DOWN'; dEl.className='strat-dir badge badge-down'; }
+  else { dEl.textContent='HOLD'; dEl.className='strat-dir badge'; dEl.style.background='#333'; dEl.style.color='#666'; }
+  $('stratConf').textContent = fmt(s.confidence);
+  const drift = s.drift_pct;
+  $('stratDrift').textContent = drift!=null ? `drift=${drift>=0?'+':''}${fmt(drift,4)}%` : '—';
+  $('stratDrift').style.color = drift>0?'var(--green-light)':drift<0?'var(--red-light)':'var(--text-dim)';
+  $('stratAction').textContent = s.should_trade ? 'TRADE' : 'HOLD';
+  $('stratAction').style.color = s.should_trade ? 'var(--green)' : 'var(--text-muted)';
+  renderSignals(sigs || {});
+}
+
+function renderSignals(sigs) {
+  let h = '';
+  for (const [name,s] of Object.entries(sigs)) {
+    const c = s.direction==='up'?'var(--green)':s.direction==='down'?'var(--red)':'#555';
+    const tc = s.direction==='up'?'var(--green-light)':s.direction==='down'?'var(--red-light)':'#555';
+    h += `<div class="signal-row"><div class="signal-name">${name}</div><div class="signal-dir" style="color:${tc}">${s.direction.toUpperCase()}</div><div class="signal-bar-bg"><div class="signal-bar-fill" style="width:${Math.min(100,s.strength*100)}%;background:${c}"></div></div><div class="signal-str">${fmt(s.strength)}</div></div>`;
+  }
+  $('signalsContainer').innerHTML = h;
+}
+
+function renderThreshBar(entry, bid, tp, sl, trT, trP) {
+  const lo = Math.min(sl, entry-0.15), hi = Math.max(tp, entry+0.20), rng = hi-lo;
+  const pos = v => ((v-lo)/rng)*100;
+  let h = `<div class="thresh-bar">`;
+  h += `<div class="thresh-zone-sl" style="width:${pos(sl)}%"></div>`;
+  h += `<div class="thresh-zone-tp" style="left:${pos(tp)}%;right:0"></div>`;
+  h += `<div class="thresh-marker" style="left:${pos(sl)}%;background:var(--red)"></div>`;
+  h += `<div class="thresh-marker" style="left:${pos(tp)}%;background:var(--green)"></div>`;
+  h += `<div class="thresh-marker" style="left:${pos(entry)}%;background:#444;opacity:0.5"></div>`;
+  if (trT>0) h += `<div class="thresh-marker" style="left:${pos(trT)}%;background:var(--amber);opacity:0.7"></div>`;
+  if (trP>0) h += `<div class="thresh-peak" style="left:${pos(trP)}%"></div>`;
+  h += `<div class="thresh-dot" style="left:${pos(bid)}%"></div>`;
+  h += `<span class="thresh-label" style="left:${pos(sl)}%;color:var(--red)">SL</span>`;
+  h += `<span class="thresh-label" style="left:${pos(tp)}%;color:var(--green)">TP</span>`;
+  h += `</div>`;
+  return h;
+}
+
+function updatePositions(openPos, eePos) {
+  $('posCount').textContent = openPos.length + ' tracked';
+  if (!openPos.length) { $('positionsContainer').innerHTML = '<div class="empty">No active positions</div>'; return; }
+  let h = '';
+  for (const p of openPos) {
+    const ee = eePos[p.id] || null;
+    const tl = ee ? ee.time_remaining_secs : null;
+    const ts = tl!=null ? Math.floor(tl/60)+':'+String(Math.floor(tl%60)).padStart(2,'0') : '—';
+    const tw = tl!=null && tl<60;
+    // Bid priority: live bid from poll → ee state bid → demo bid → entry
+    const bid = liveBids[p.id] || (ee && ee.live_bid) || p._bid || p.entry_price;
+    const nearExit = ee && (bid >= (ee.tp_price||99) - 0.02 || bid <= (ee.sl_price||0) + 0.02);
+    h += `<div class="pos-card${nearExit?' near-exit':''}"><div class="pos-top"><div style="display:flex;align-items:center;gap:8px"><span class="badge ${p.direction==='up'?'badge-up':'badge-down'}">${p.direction.toUpperCase()}</span><span style="font-size:10px;color:var(--text-dim)">${p._engine||'15m'}</span><span style="font-size:10px;color:var(--text-muted)">${p.id.slice(0,18)}...</span></div><div style="font-size:12px;font-variant-numeric:tabular-nums" class="${tw?'time-warn':''}">${ts}</div></div>`;
+    if (ee) h += renderThreshBar(ee.entry_price||p.entry_price, bid, ee.tp_price||p.entry_price+0.10, ee.sl_price||p.entry_price-0.08, ee.trail_trigger||0, ee.trail_peak||0);
+    h += `<div class="pos-grid"><div><div class="label" style="color:var(--text-dim)">ENTRY</div><div class="val" style="color:#fff">$${fmt(p.entry_price)}</div></div>`;
+    if (ee) {
+      const bidDist = bid - p.entry_price;
+      const bidColor = bidDist > 0 ? 'var(--green-light)' : bidDist < -0.01 ? 'var(--red-light)' : 'var(--text)';
+      h += `<div><div class="label" style="color:var(--green)">TP $${fmt(ee.tp_price)}</div><div class="val" style="color:var(--green)">${ee.tp_price?fmt((ee.tp_price-bid)*100,1)+'¢ away':'off'}</div></div>`;
+      h += `<div><div class="label" style="color:var(--red)">SL $${fmt(ee.sl_price)}</div><div class="val" style="color:var(--red)">${ee.sl_price?fmt((bid-ee.sl_price)*100,1)+'¢ away':'off'}</div></div>`;
+      h += `<div><div class="label" style="color:var(--amber)">TRAIL</div><div class="val" style="color:${ee.trail_active?'var(--amber)':'#333'}">${ee.trail_active?'pk $'+fmt(ee.trail_peak):'inactive'}</div></div>`;
+    } else {
+      h += `<div><div class="label" style="color:var(--text-dim)">BID</div><div class="val">$${fmt(bid)}</div></div>`;
+      h += `<div><div class="label" style="color:var(--text-dim)">SIZE</div><div class="val">$${fmt(p.size_usd)}</div></div><div></div>`;
+    }
+    h += `</div><div class="pos-meta"><span>conv=${fmt(p.confidence)}</span><span>size=$${fmt(p.size_usd)}</span><span style="color:${bid>p.entry_price?'var(--green-light)':bid<p.entry_price?'var(--red-light)':'var(--text-dim)'}">bid=$${fmt(bid,4)}</span></div></div>`;
+  }
+  $('positionsContainer').innerHTML = h;
+}
+
+function updateEEStats(s) {
+  if (!s) return;
+  const ex = s.exits||{};
+  $('eeTp').textContent = ex.take_profit||0;
+  $('eeSl').textContent = ex.stop_loss||0;
+  $('eeTrail').textContent = ex.trailing_stop||0;
+  const pnl = s.total_exit_pnl||0;
+  $('eePnl').textContent = fmtPnl(pnl);
+  $('eePnl').style.color = pnl>=0?'var(--green-light)':'var(--red-light)';
+}
+
+function updateRisk(r, cfg) {
+  if (!r) return;
+  const rows = [
+    ['15m Trades', (r.daily_trades||0)+' / '+(r.max_daily_trades||20)],
+    ['5m Trades', (r['5m_trades']||0)+' / 30'],
+    ['5m P&L', fmtPnl(r['5m_pnl'])],
+    ['Loss Streak', (r.consecutive_losses||0)+' (max 5)'],
+    ['Daily Loss', fmt(r.daily_loss_pct,1)+'% (max 25%)'],
+    ['Cooldown', r.cooldown_active?'ACTIVE':'none'],
+    ['Early Exit', cfg?.early_exit_enabled?(cfg.early_exit_dry_run?'DRY RUN':'LIVE'):'off'],
+    ['Regime Filter', cfg?.regime_filter_enabled?'ON':'off'],
+    ['Drawdown Guard', cfg?.drawdown_guard_enabled?'ON':'off'],
+    ['Position Sizer', cfg?.position_sizer_enabled?'ON (scaled)':'off (Kelly)'],
+  ];
+  $('riskContainer').innerHTML = rows.map(([l,v])=>`<div class="risk-row"><span class="risk-label">${l}</span><span class="risk-val">${v}</span></div>`).join('');
+
+  // Drawdown tier indicator
+  const dd = window._lastDrawdown;
+  if (dd && dd.enabled) {
+    const tierColors = {GREEN:'var(--green)',YELLOW:'var(--amber)',ORANGE:'var(--orange)',RED:'var(--red)'};
+    const tc = tierColors[dd.tier] || 'var(--text-dim)';
+    $('riskContainer').innerHTML += `<div class="risk-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px"><span class="risk-label">Drawdown Tier</span><span class="risk-val" style="color:${tc};font-weight:700">${dd.tier} (${fmt(dd.drawdown_pct,1)}% from HWM, size×${fmt(dd.size_mult,2)})</span></div>`;
+  }
+}
+
+function updateRegime(r) {
+  const badge = $('regimeBadge');
+  if (!badge) return;
+  const state = r?.state || 'UNKNOWN';
+  badge.textContent = state;
+  if (state === 'TRENDING') {
+    badge.style.background = '#0d3320'; badge.style.borderColor = 'var(--green)'; badge.style.color = 'var(--green-light)';
+  } else if (state === 'CHOPPY') {
+    badge.style.background = '#331111'; badge.style.borderColor = 'var(--red)'; badge.style.color = 'var(--red-light)';
+  } else {
+    badge.style.background = '#332800'; badge.style.borderColor = 'var(--amber)'; badge.style.color = 'var(--amber)';
+  }
+  // Show DCR/NR in tooltip-style subtitle if snapshot exists
+  const snap = r?.snapshot;
+  if (snap) {
+    badge.title = `DCR=${snap.dcr} NR=${snap.nr} baseline=${snap.baseline_vol}`;
+    badge.textContent = `${state} · DCR ${snap.dcr?.toFixed(2)} · NR ${snap.nr?.toFixed(1)}`;
+  }
+}
+
+function handleTradeNotif(d) {
+  const dir = (d.direction||'').toUpperCase();
+  if (d.action==='opened') showToast(`📈 ${d.engine||''} ${dir} opened · $${fmt(d.size_usd)}`, 'toast-trade');
+  else if (d.action==='resolved') {
+    const cls = d.pnl>=0?'toast-tp':'toast-sl';
+    showToast(`${d.pnl>=0?'✅':'❌'} ${d.engine||''} ${(d.outcome||'').toUpperCase()} · ${fmtPnl(d.pnl)}`, cls);
+    addFeed({id:d.trade_id||'R-'+Date.now(),type:'RESOLVED',entry:d.entry_price||0,exit:d.pnl>=0?1:0,pnl:d.pnl||0,held:'—'});
+  }
+}
+function handleExitEvent(d) {
+  const t = (d.exit_type||'').toUpperCase();
+  const cls = t==='TAKE_PROFIT'?'toast-tp':t==='STOP_LOSS'?'toast-sl':'toast-trail';
+  showToast(`🚪 ${t.replace('_',' ')} · $${fmt(d.entry_price)} → $${fmt(d.exit_price)} · ${fmtPnl(d.net_pnl)}`, cls);
+  addFeed({id:d.trade_id||'EE-'+Date.now(),type:t,entry:d.entry_price||0,exit:d.exit_price||0,pnl:d.net_pnl||0,held:(d.hold_secs||0)+'s'});
+  if (d.trade_id) delete liveBids[d.trade_id];
+}
+
+function showToast(text, cls) {
+  const el = document.createElement('div');
+  el.className = 'toast '+cls;
+  el.textContent = text;
+  $('toastContainer').appendChild(el);
+  setTimeout(()=>{el.classList.add('exit');setTimeout(()=>el.remove(),300)},4500);
+}
+
+function addFeed(e) {
+  e.ts = Date.now();
+  feedEvents.unshift(e);
+  feedEvents = feedEvents.slice(0,MAX_FEED);
+  renderFeed();
+}
+function renderFeed() {
+  let h = `<div class="feed-hdr">TYPE</div><div class="feed-hdr">TRADE ID</div><div class="feed-hdr">PRICES</div><div class="feed-hdr">NET P&L</div><div class="feed-hdr">HELD</div><div class="feed-hdr">TIME</div>`;
+  for (const e of feedEvents) {
+    const bc = e.type==='TAKE_PROFIT'?'badge-tp':e.type==='STOP_LOSS'?'badge-sl':e.type==='TRAILING_STOP'?'badge-trail':'badge-res';
+    const bl = e.type==='TAKE_PROFIT'?'TP':e.type==='STOP_LOSS'?'SL':e.type==='TRAILING_STOP'?'TRAIL':'RES';
+    const pc = e.pnl>=0?'pnl-pos':'pnl-neg';
+    const ago = Math.max(0,Math.round((Date.now()-e.ts)/60000));
+    const isNew = ago < 1 ? ' new' : '';
+    h += `<div class="feed-cell${isNew}"><span class="badge ${bc}">${bl}</span></div><div class="feed-cell${isNew}" style="color:var(--text-dim)">${(e.id||'').slice(0,18)}...</div><div class="feed-cell${isNew}" style="color:#999">$${fmt(e.entry)} → $${fmt(e.exit)}</div><div class="feed-cell${isNew} ${pc}">${fmtPnl(e.pnl)}</div><div class="feed-cell${isNew}" style="color:var(--text-dim)">${e.held}</div><div class="feed-cell${isNew}" style="color:var(--text-muted)">${ago<1?'now':ago+'m ago'}</div>`;
+  }
+  $('feedContainer').innerHTML = h;
+}
+
+// ─── DEMO SIMULATION ENGINE ────────────────────────────────
+// Generates realistic live-looking data when no bot is connected.
+
+let demoState = {};
+function startDemo() {
+  if (demoMode) return;
+  demoMode = true;
+  setMode('DEMO');
+  showToast('🎮 Demo mode — simulating live trading', 'toast-info');
+
+  // Seed state
+  demoState = {
+    btcPrice: 87342.15,
+    capital: 487.32,
+    dailyPnl: 12.47,
+    wins: 26, losses: 21,
+    cycle: 47,
+    trades15m: 12, trades5m: 18,
+    lossStreak: 1,
+    eeTp: 8, eeSl: 3, eeTrail: 5, eePnl: 6.83,
+    positions: [],
+    nextPosId: 100,
+    nextCycleIn: 15, // seconds until next simulated cycle
+  };
+
+  // Pre-populate feed with some history
+  const types = ['TAKE_PROFIT','STOP_LOSS','TRAILING_STOP','RESOLVED','RESOLVED','TAKE_PROFIT'];
+  for (let i = 0; i < 6; i++) {
+    const e = types[i];
+    const entry = 0.48 + Math.random()*0.10;
+    const isWin = e==='TAKE_PROFIT'||e==='TRAILING_STOP'||(e==='RESOLVED'&&Math.random()>0.4);
+    const exit = isWin ? entry + 0.05 + Math.random()*0.15 : (e==='RESOLVED' ? 0 : entry - 0.03 - Math.random()*0.06);
+    const pnl = isWin ? +(Math.random()*2+0.2).toFixed(2) : -(Math.random()*1.5+0.1).toFixed(2);
+    feedEvents.push({id:`T-174152${7000+i*400}-${isWin?'U':'D'}`,type:e,entry:+entry.toFixed(2),exit:+exit.toFixed(2),pnl:+pnl,held:Math.floor(60+Math.random()*600)+'s',ts:Date.now()-(i+1)*180000});
+  }
+  renderFeed();
+
+  // Spawn initial positions
+  spawnPosition();
+  setTimeout(()=>spawnPosition(), 2000);
+
+  // Main demo loop — 2s tick
+  setInterval(demoTick, 2000);
+  // Slower cycle events
+  setInterval(demoCycleEvent, 12000);
+}
+
+function demoTick() {
+  const s = demoState;
+  // BTC price random walk with microstructure
+  const drift = (Math.random()-0.48) * 25;
+  const jump = Math.random() < 0.03 ? (Math.random()-0.5)*80 : 0;
+  s.btcPrice = Math.max(80000, s.btcPrice + drift + jump);
+  updatePrice(s.btcPrice);
+
+  // Update positions
+  for (const p of s.positions) {
+    // Bid walks with BTC correlation + noise
+    const btcPctChange = drift / s.btcPrice;
+    const bidMove = (p.direction === 'up' ? 1 : -1) * btcPctChange * 3 + (Math.random()-0.5)*0.008;
+    p.bid = Math.max(0.05, Math.min(0.95, p.bid + bidMove));
+    p.timeLeft = Math.max(0, p.timeLeft - 2);
+
+    // Trail peak tracking
+    if (p.bid > p.trailActivation && !p.trailActive) {
+      p.trailActive = true;
+      p.trailPeak = p.bid;
+      p.trailTrigger = p.bid - p.trailOffset;
+    }
+    if (p.trailActive && p.bid > p.trailPeak) {
+      p.trailPeak = p.bid;
+      p.trailTrigger = p.bid - p.trailOffset;
+    }
+
+    // Check exits
+    if (p.bid >= p.tp) { triggerExit(p, 'TAKE_PROFIT'); continue; }
+    if (p.bid <= p.sl) { triggerExit(p, 'STOP_LOSS'); continue; }
+    if (p.trailActive && p.bid <= p.trailTrigger) { triggerExit(p, 'TRAILING_STOP'); continue; }
+    if (p.timeLeft <= 0) { triggerExit(p, 'RESOLVED'); continue; }
+  }
+  s.positions = s.positions.filter(p => !p._exited);
+
+  // Update next entry countdown
+  s.nextCycleIn = Math.max(0, s.nextCycleIn - 2);
+  const mm = Math.floor(s.nextCycleIn/60), ss = s.nextCycleIn%60;
+  $('sNextEntry').textContent = mm+':'+String(ss).padStart(2,'0');
+
+  // Render
+  renderDemoPositions();
+  renderDemoSignals();
+  renderDemoRisk();
+  renderDemoEEStats();
+  $('sCapital').textContent = fmtUsd(s.capital);
+  $('sDailyPnl').textContent = fmtPnl(s.dailyPnl);
+  $('sDailyPnl').style.color = s.dailyPnl>=0?'var(--green-light)':'var(--red-light)';
+  const total = s.wins+s.losses;
+  $('sWinRate').textContent = total>0?fmt(s.wins/total*100,1)+'%':'—';
+  $('sTrades').textContent = s.wins+'W / '+s.losses+'L';
+  $('sCycle').textContent = '#'+s.cycle;
+}
+
+function triggerExit(p, type) {
+  p._exited = true;
+  delete liveBids[p.id];  // Clean up live bid tracking
+  const s = demoState;
+  const exitPrice = type==='RESOLVED' ? (Math.random()>0.55 ? 1.00 : 0.00) : p.bid;
+  const isWin = type==='TAKE_PROFIT'||type==='TRAILING_STOP'||(type==='RESOLVED' && exitPrice > 0.5);
+  const gross = exitPrice - p.entry;
+  const fees = type==='RESOLVED' ? 0 : 0.03;
+  const net = (gross - fees) * p.shares;
+  const pnl = +net.toFixed(2);
+
+  s.capital = +(s.capital + pnl).toFixed(2);
+  s.dailyPnl = +(s.dailyPnl + pnl).toFixed(2);
+  if (isWin) { s.wins++; s.lossStreak=0; } else { s.losses++; s.lossStreak++; }
+  if (type==='TAKE_PROFIT') s.eeTp++;
+  else if (type==='STOP_LOSS') s.eeSl++;
+  else if (type==='TRAILING_STOP') s.eeTrail++;
+  if (type!=='RESOLVED') s.eePnl = +(s.eePnl + pnl).toFixed(2);
+
+  const cls = type==='TAKE_PROFIT'?'toast-tp':type==='STOP_LOSS'?'toast-sl':type==='TRAILING_STOP'?'toast-trail':(isWin?'toast-tp':'toast-sl');
+  const emoji = type==='RESOLVED'?(isWin?'✅':'❌'):'🚪';
+  const label = type==='RESOLVED'?(isWin?'WIN':'LOSS'):type.replace('_',' ');
+  showToast(`${emoji} ${label} · $${fmt(p.entry)} → $${fmt(exitPrice)} · ${fmtPnl(pnl)} · ${p.engine}`, cls);
+  addFeed({id:p.id, type, entry:p.entry, exit:+exitPrice.toFixed(2), pnl, held:Math.round((900-p.timeLeft))+'s'});
+
+  // Flash capital card
+  $('cardCapital').classList.add('flash');
+  $('cardPnl').classList.add('flash');
+  setTimeout(()=>{$('cardCapital').classList.remove('flash');$('cardPnl').classList.remove('flash')},1500);
+}
+
+function spawnPosition() {
+  const s = demoState;
+  const dir = Math.random()>0.5?'up':'down';
+  const entry = +(0.45 + Math.random()*0.15).toFixed(2);
+  const conv = +(0.62 + Math.random()*0.28).toFixed(2);
+  const engine = Math.random()>0.4?'15m':'5m';
+  const timeframe = engine==='15m'?900:300;
+  const id = `T-${Date.now().toString().slice(-10)}-${dir[0].toUpperCase()}`;
+  const tpMult = conv<0.7?0.7:conv<0.8?1.0:conv<0.9?1.2:1.5;
+  const trailMult = conv<0.7?0.8:conv<0.8?1.0:conv<0.9?1.1:1.3;
+
+  const pos = {
+    id, direction: dir, entry, bid: entry + (Math.random()-0.45)*0.04,
+    conviction: conv, size: +(1+Math.random()*4).toFixed(2),
+    shares: +(( 1+Math.random()*4) / entry).toFixed(1),
+    tp: +(entry + 0.10 * tpMult).toFixed(2),
+    sl: +Math.max(0.10, entry - 0.08).toFixed(2),
+    trailActivation: +(entry + 0.04).toFixed(2),
+    trailOffset: +(0.06 * trailMult).toFixed(4),
+    trailActive: false, trailPeak: 0, trailTrigger: 0,
+    timeLeft: timeframe - Math.floor(Math.random()*120),
+    engine, _exited: false,
+  };
+  s.positions.push(pos);
+  s.cycle++;
+  if (engine==='15m') s.trades15m++; else s.trades5m++;
+
+  showToast(`📈 ${engine} ${dir.toUpperCase()} opened · $${pos.size} @ $${fmt(entry)}`, 'toast-trade');
+}
+
+function demoCycleEvent() {
+  const s = demoState;
+  s.nextCycleIn = 45 + Math.floor(Math.random()*60);
+  // Possibly spawn a new position
+  if (s.positions.length < 3 && Math.random() > 0.3) spawnPosition();
+}
+
+function renderDemoPositions() {
+  const s = demoState;
+  const openPos = s.positions.map(p => ({
+    id:p.id, direction:p.direction, entry_price:p.entry, size_usd:p.size,
+    confidence:p.conviction, _bid:p.bid, _engine:p.engine,
+  }));
+  const eePos = {};
+  for (const p of s.positions) {
+    liveBids[p.id] = p.bid;  // Feed into liveBids so updatePositions picks it up
+    eePos[p.id] = {
+      entry_price:p.entry, tp_price:p.tp, sl_price:p.sl,
+      trail_active:p.trailActive, trail_peak:p.trailPeak, trail_trigger:p.trailTrigger,
+      trail_activation_price:p.trailActivation, time_remaining_secs:p.timeLeft,
+      live_bid:p.bid,
+    };
+  }
+  lastOpenPos = openPos;
+  lastEEPos = eePos;
+  updatePositions(openPos, eePos);
+}
+
+function renderDemoSignals() {
+  const s = demoState;
+  const mainDir = s.positions.length>0 ? s.positions[0].direction : (Math.random()>0.5?'up':'down');
+  const conf = 0.60+Math.random()*0.30;
+  const drift = (Math.random()-0.4)*0.2;
+  // Simulate regime — mostly TRENDING with occasional CHOPPY/UNKNOWN
+  const rng = Math.random();
+  const regime = rng > 0.75 ? 'CHOPPY' : rng > 0.6 ? 'UNKNOWN' : 'TRENDING';
+  const dcr = regime==='TRENDING' ? 0.65+Math.random()*0.15 : regime==='CHOPPY' ? 0.45+Math.random()*0.10 : 0.55+Math.random()*0.10;
+  const nr = regime==='TRENDING' ? 1.5+Math.random()*1.0 : regime==='CHOPPY' ? 0.4+Math.random()*0.4 : 0.8+Math.random()*0.7;
+  updateRegime({state:regime, snapshot:{dcr,nr,baseline_vol:25+Math.random()*10}});
+  const sigs = {
+    price_vs_open:{direction:drift>0.02?'up':drift<-0.02?'down':'hold',strength:Math.min(1,Math.abs(drift)/0.15)},
+    momentum:{direction:Math.random()>0.4?mainDir:(mainDir==='up'?'down':'up'),strength:0.2+Math.random()*0.6},
+    rsi:{direction:Math.random()>0.5?mainDir:(mainDir==='up'?'down':'up'),strength:0.1+Math.random()*0.5},
+    macd:{direction:Math.random()>0.35?mainDir:(mainDir==='up'?'down':'up'),strength:0.3+Math.random()*0.5},
+    ema_cross:{direction:Math.random()>0.45?mainDir:(mainDir==='up'?'down':'up'),strength:0.2+Math.random()*0.5},
+  };
+  updateStrategy({direction:mainDir,confidence:conf,drift_pct:drift,should_trade:conf>0.72}, sigs);
+}
+
+function renderDemoRisk() {
+  const s = demoState;
+  // Simulate drawdown tier
+  const tiers = ['GREEN','GREEN','GREEN','YELLOW','GREEN'];
+  const tier = tiers[Math.floor(Math.random()*tiers.length)];
+  const ddPct = tier==='GREEN'?Math.random()*10:15+Math.random()*10;
+  window._lastDrawdown = {enabled:true, tier, drawdown_pct:ddPct, hwm:500, size_mult:tier==='YELLOW'?0.5:1.0, halted:false};
+  updateRisk({
+    daily_trades:s.trades15m, max_daily_trades:20,
+    '5m_trades':s.trades5m, '5m_pnl':+(s.dailyPnl*0.4).toFixed(2),
+    consecutive_losses:s.lossStreak, daily_loss_pct:Math.max(0,(-s.dailyPnl/500*100)).toFixed(1),
+    cooldown_active:false,
+  }, {early_exit_enabled:true, early_exit_dry_run:false, regime_filter_enabled:true, drawdown_guard_enabled:true, position_sizer_enabled:true});
+}
+
+function renderDemoEEStats() {
+  const s = demoState;
+  updateEEStats({exits:{take_profit:s.eeTp,stop_loss:s.eeSl,trailing_stop:s.eeTrail},total_exit_pnl:s.eePnl});
+}
+
+// ─── Boot ───────────────────────────────────────────────────
+// Try WebSocket first; fall back to demo after 2 failed attempts
+if (location.protocol === 'file:') {
+  startDemo();
+} else {
+  connect();
+  // Safety: if not connected after 5s, start demo
+  setTimeout(() => { if (!wsConnected) startDemo(); }, 5000);
+}
+</script>
+</body>
+</html>
